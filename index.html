@@ -160,9 +160,11 @@ const R='https://youtubereporting.googleapis.com/v1';
 const REACH='channel_reach_basic_a1';
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-let S={clientId:'',period:28,channels:[],sort:{k:'views',d:-1}};
+const CID='1040042339297-qdeb2fj1m862tkiv8r6534id3mmus7vg.apps.googleusercontent.com';
+let S={clientId:CID,period:28,channels:[],sort:{k:'views',d:-1}};
 let demo=false, data={}, busy=false;
 try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+if(!S.clientId)S.clientId=CID;
 const save=()=>{if(demo)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
 
 // ---- datas (locais, nunca UTC) ----
@@ -346,7 +348,7 @@ $('#btnExitDemo').addEventListener('click',()=>location.reload());
 $('#btnAdd').addEventListener('click',()=>demo?say('No exemplo não dá para adicionar canais. Saia do exemplo em Configurações.'):connect());
 $('#btnAdd2').addEventListener('click',()=>connect());
 $('#btnRefresh').addEventListener('click',()=>demo?startDemo():loadAll());
-$('#btnCid').addEventListener('click',()=>{S.clientId='';demo=false;save();render()});
+$('#btnCid').addEventListener('click',()=>{S.clientId='';/*troca manual*/demo=false;save();render()});
 $('#btnClearCache').addEventListener('click',()=>{S.channels.forEach(c=>{c.reach={};delete c.job});save();say('Cache limpo. Toque em Atualizar.')});
 document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{S.period=+b.dataset.p;save();demo?startDemo():loadAll();render()}));
 $('#list').addEventListener('click',e=>{
