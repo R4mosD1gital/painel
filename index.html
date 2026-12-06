@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#0f0f10">
+<title>Painel dos Canais</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: sala de controle — direto, números grandes, nada de enfeite
+   IDEA: o painel de monitores de uma régie de TV, um canal por linha
+   PICTURE: a lista dos canais é a própria imagem; totais em destaque no topo
+   COLOUR and TYPE: preto-grafite / branco, vermelho YouTube só como acento; Inter Tight + Inter
+   LAYOUT: barra de controle, faixa de totais, lista; vira cartões abaixo de 700px */
+:root{color-scheme:light dark;--bg:light-dark(#f6f5f3,#0f0f10);--card:light-dark(#fff,#18181b);--ink:light-dark(#141414,#f2f2f2);--mut:light-dark(#6b6b6b,#9a9a9f);--line:light-dark(#e4e2de,#2a2a2e);--red:#ff2d2d;--good:light-dark(#0f7a3d,#4ade80);--bad:light-dark(#b42318,#ff8080)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--card);padding:0 16px;font-weight:600}
+button:focus-visible,input:focus-visible,th:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+.pri{background:var(--red);border-color:var(--red);color:#fff}
+.wrap{max-width:1240px;margin:0 auto;padding:clamp(16px,3vw,40px) max(4vw,14px)}
+.mut{color:var(--mut)}.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{display:flex;flex-wrap:wrap;gap:12px 20px;align-items:end;justify-content:space-between;margin-bottom:20px}
+.top h1{font-size:clamp(30px,5vw,46px)}
+.top h1 b{color:var(--red)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--card)}
+.seg button{border:0;border-radius:0;padding:0 14px}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+#sortSel{display:none;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--card);padding:0 10px;font-size:16px}
+@media(max-width:700px){#sortSel{display:block;flex:1 1 100%}}
+#msg{margin:0 0 14px;font-size:14px}
+#msg:empty{display:none}
+.banner{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px 14px;margin-bottom:14px;font-size:15px}
+</style>
+<header class="top">
+  <div>
+    <h1>Seus canais<b>.</b></h1>
+    <div class="mut" id="sub">Tudo numa lista, sem abrir o Studio um por um.</div>
+  </div>
+  <div class="ctl" id="ctl" hidden>
+    <div class="seg" role="group" aria-label="Período">
+      <button data-p="7" aria-pressed="false">7 dias</button><button data-p="28" aria-pressed="true">28 dias</button><button data-p="90" aria-pressed="false">90 dias</button>
+    </div>
+    <select id="sortSel" aria-label="Ordenar por"><option value="views">Ordenar: visualizações</option><option value="ctr">Ordenar: CTR</option><option value="impr">Ordenar: impressões</option><option value="rev">Ordenar: receita</option><option value="subs">Ordenar: inscritos</option><option value="title">Ordenar: nome</option></select>
+    <button id="btnRefresh">Atualizar</button>
+    <button id="btnAdd" class="pri">+ Canal</button>
+  </div>
+</header>
+<p id="msg" class="mut" role="status"></p>
+<div id="auth"></div>
+
+<style>
+.tot{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-bottom:18px}
+.tot>div{background:var(--card);padding:14px 16px}
+.tot .k{font-size:13px;color:var(--mut)}
+.tot .v{font:700 clamp(26px,4vw,38px)/1.1 "Inter Tight",sans-serif;font-variant-numeric:tabular-nums}
+.tot .d{font-size:13px}
+@media(max-width:700px){.tot>div:last-child:nth-child(odd){grid-column:1/-1}.ctl>button{flex:1}}
+.up{color:var(--good)}.down{color:var(--bad)}
+</style>
+<section id="totals" class="tot" hidden></section>
+
+<style>
+.list{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+table{width:100%;border-collapse:collapse}
+th,td{padding:12px 14px;border-bottom:1px solid var(--line);text-align:right;vertical-align:middle}
+th{font-size:13px;font-weight:600;color:var(--mut);cursor:pointer;user-select:none;white-space:nowrap}
+th[aria-sort=descending]::after{content:" ↓"}th[aria-sort=ascending]::after{content:" ↑"}
+th:first-child,td:first-child{text-align:left}
+tr:last-child td{border-bottom:0}
+.ch{display:flex;gap:10px;align-items:center}
+.ch img,.ch .ph{width:36px;height:36px;border-radius:50%;flex:none;background:var(--line);object-fit:cover}
+.ch .n{font-weight:600;line-height:1.2}
+.ch .s{font-size:13px;color:var(--mut)}
+.ctr{font-weight:700}
+.ctr.hi{color:var(--good)}.ctr.lo{color:var(--bad)}
+.spark{width:84px;height:26px;display:block;margin-left:auto}
+.small{font-size:13px}
+.x{min-height:32px;padding:0 10px;font-size:13px;font-weight:500}
+.chip{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:999px;padding:1px 8px;color:var(--mut)}
+@media(max-width:700px){
+  thead{display:none}
+  tr{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;padding:14px;border-bottom:1px solid var(--line)}
+  tr:last-child{border-bottom:0}
+  td{border:0;padding:3px 0;text-align:left;display:flex;justify-content:space-between;gap:8px}
+  td::before{content:attr(data-l);color:var(--mut);font-size:13px;font-weight:400}
+  td:first-child,td.wide,td.vw{grid-column:1/-1}
+  td:first-child::before,td.wide::before{content:none}
+  .spark{margin:0;width:100%}
+}
+</style>
+<section id="list" class="list" hidden></section>
+<p class="mut small" id="foot"></p>
+
+<style>
+.setup{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,32px);max-width:760px}
+.setup h2{font-size:clamp(24px,3.4vw,32px);margin-bottom:10px}
+.setup ol{padding-left:22px}.setup li{margin:8px 0}
+.setup code{background:var(--bg);padding:1px 6px;border-radius:6px;font-size:14px;overflow-wrap:anywhere}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.row input{flex:1 1 280px;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);font-size:16px}
+details{margin-top:18px}summary{cursor:pointer;font-weight:600;min-height:32px}
+</style>
+<section id="setup" class="setup" hidden>
+  <h2>Primeiro: ligar o painel ao Google</h2>
+  <p>O painel entra direto no YouTube com o seu login. Para isso o Google pede uma "chave de acesso" (Client ID) criada uma única vez. Leva uns 10 minutos.</p>
+  <details open>
+    <summary>Como criar o Client ID</summary>
+    <ol>
+      <li>Abra <a href="https://console.cloud.google.com/projectcreate" target="_blank" rel="noopener">console.cloud.google.com</a> e crie um projeto (ex.: "Painel YouTube").</li>
+      <li>Em <b>APIs e serviços → Biblioteca</b>, ative as três: <b>YouTube Data API v3</b>, <b>YouTube Analytics API</b> e <b>YouTube Reporting API</b>.</li>
+      <li>Em <b>Tela de consentimento OAuth</b> (ou "Google Auth Platform"): tipo <b>Externo</b>, preencha nome e e-mail, e em <b>Público-alvo → Usuários de teste</b> adicione o(s) e-mail(s) Google dos seus canais.</li>
+      <li>Em <b>Credenciais → Criar credenciais → ID do cliente OAuth</b>: tipo <b>Aplicativo da Web</b>. Em <b>Origens JavaScript autorizadas</b> coloque o endereço desta página: <code id="origin"></code></li>
+      <li>Copie o <b>ID do cliente</b> (termina em <code>.apps.googleusercontent.com</code>) e cole abaixo.</li>
+    </ol>
+    <p class="mut small">Ao entrar, o Google avisa que o app "não foi verificado": toque em <b>Avançado → Acessar</b>. É normal, o app é seu e só você usa.</p>
+  </details>
+  <form class="row" id="cidForm">
+    <input id="cid" placeholder="123456-abc.apps.googleusercontent.com" autocomplete="off" spellcheck="false" aria-label="Client ID">
+    <button class="pri">Salvar</button>
+  </form>
+  <div class="row"><button id="btnDemo">Ver com canais de exemplo</button></div>
+</section>
+
+<style>
+.empty{background:var(--card);border:1px dashed var(--line);border-radius:14px;padding:32px;text-align:center}
+</style>
+<section id="empty" class="empty" hidden>
+  <h2 style="font-size:28px;margin-bottom:8px">Nenhum canal ainda</h2>
+  <p class="mut">Toque em <b>+ Canal</b> e escolha a conta/canal no Google. Repita para cada canal — inclusive canais de marca dentro da mesma conta.</p>
+  <button class="pri" id="btnAdd2">+ Adicionar primeiro canal</button>
+</section>
+
+<details id="cfg" hidden>
+  <summary class="mut">Configurações</summary>
+  <div class="row"><button id="btnCid">Trocar Client ID</button><button id="btnClearCache">Limpar cache de CTR</button><button id="btnExitDemo" hidden>Sair do exemplo</button></div>
+</details>
+
+</div>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script>
+{
+const KEY='painelCanais.v1';
+const SCOPES='https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly https://www.googleapis.com/auth/yt-analytics-monetary.readonly';
+const A='https://youtubeanalytics.googleapis.com/v2/reports';
+const R='https://youtubereporting.googleapis.com/v1';
+const REACH='channel_reach_basic_a1';
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let S={clientId:'',period:28,channels:[],sort:{k:'views',d:-1}};
+let demo=false, data={}, busy=false;
+try{Object.assign(S,JSON.parse(localStorage.getItem(KEY)||'{}'))}catch(e){}
+const save=()=>{if(demo)return;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+
+// ---- datas (locais, nunca UTC) ----
+const ymd=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const addD=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+function range(P){const end=addD(new Date(),-1),start=addD(end,-(P-1));const pe=addD(start,-1),ps=addD(pe,-(P-1));return{s:ymd(start),e:ymd(end),ps:ymd(ps),pe:ymd(pe)}}
+const br=s=>s.slice(8,10)+'/'+s.slice(5,7);
+
+// ---- formatação ----
+const nf=new Intl.NumberFormat('pt-BR'),cf=new Intl.NumberFormat('pt-BR',{notation:'compact',maximumFractionDigits:1});
+const money=new Intl.NumberFormat('pt-BR',{style:'currency',currency:'BRL'});
+const fN=v=>v==null?'—':(Math.abs(v)>=10000?cf.format(v):nf.format(Math.round(v)));
+const fP=v=>v==null?'—':(v*100).toLocaleString('pt-BR',{minimumFractionDigits:1,maximumFractionDigits:1})+'%';
+const fM=v=>v==null?'—':money.format(v);
+const fD=(a,b)=>{if(a==null||!b)return'';const p=(a-b)/b;return`<span class="${p>=0?'up':'down'}">${p>=0?'▲':'▼'} ${Math.abs(p*100).toFixed(0)}%</span>`};
+
+// ---- Google ----
+function getToken(prompt){return new Promise((res,rej)=>{
+  if(!window.google?.accounts?.oauth2)return rej(new Error('O login do Google ainda está carregando. Tente de novo em 2 segundos.'));
+  const c=google.accounts.oauth2.initTokenClient({client_id:S.clientId,scope:SCOPES,prompt,
+    callback:r=>r.error?rej(new Error(r.error_description||r.error)):res(r),
+    error_callback:e=>rej(new Error(e.type==='popup_closed'?'Login cancelado.':'Não foi possível abrir o login ('+e.type+'). Permita pop-ups para esta página.'))});
+  c.requestAccessToken();
+})}
+async function g(url,ch,opt={}){
+  const r=await fetch(url,{...opt,headers:{Authorization:'Bearer '+ch.token,...(opt.headers||{})}});
+  if(r.status===401){ch.exp=0;save();const e=new Error('Login expirou');e.auth=true;throw e}
+  if(!r.ok){let m=r.status;try{m=(await r.json()).error.message}catch(e){}throw new Error(m)}
+  return opt.raw?r.text():r.json();
+}
+const valid=ch=>ch.token&&ch.exp>Date.now()+60000;
+
+async function connect(expectId){
+  try{
+    const t=await getToken(expectId?'':'select_account');
+    const tmp={token:t.access_token,exp:Date.now()+(t.expires_in-60)*1000};
+    const j=await g('https://www.googleapis.com/youtube/v3/channels?part=snippet,statistics&mine=true',tmp);
+    if(!j.items?.length)throw new Error('Essa conta Google não tem canal do YouTube.');
+    for(const it of j.items){
+      let ch=S.channels.find(c=>c.id===it.id);
+      if(!ch){ch={id:it.id,reach:{}};S.channels.push(ch)}
+      Object.assign(ch,tmp,{title:it.snippet.title,thumb:it.snippet.thumbnails?.default?.url||'',subs:+it.statistics.subscriberCount||0,hidden:it.statistics.hiddenSubscriberCount});
+    }
+    if(expectId&&!j.items.some(i=>i.id===expectId))say('Você escolheu outro canal — ele foi adicionado. Para atualizar o anterior, toque em Entrar nele e escolha o canal certo.');
+    save();render();loadAll();
+  }catch(e){say(e.message)}
+}
+
+async function loadChannel(ch){
+  const P=S.period,rg=range(P),d={state:'loading'};data[ch.id]=d;render();
+  const q=o=>A+'?'+new URLSearchParams({ids:'channel==MINE',...o});
+  try{
+    const [cur,prev,day]=await Promise.all([
+      g(q({startDate:rg.s,endDate:rg.e,metrics:'views,estimatedMinutesWatched,subscribersGained,subscribersLost'}),ch),
+      g(q({startDate:rg.ps,endDate:rg.pe,metrics:'views'}),ch),
+      g(q({startDate:rg.s,endDate:rg.e,metrics:'views',dimensions:'day',sort:'day'}),ch)]);
+    const r=cur.rows?.[0]||[0,0,0,0];
+    Object.assign(d,{views:r[0],hours:r[1]/60,subs:r[2]-r[3],prevViews:prev.rows?.[0]?.[0]||0,daily:(day.rows||[]).map(x=>x[1])});
+    try{const m=await g(q({startDate:rg.s,endDate:rg.e,metrics:'estimatedRevenue',currency:'BRL'}),ch);d.rev=m.rows?.[0]?.[0]??0;d.mon=true}
+    catch(e){if(e.auth)throw e;d.rev=null;d.mon=false}
+    d.state='ok';render();
+    await loadReach(ch,rg,d);
+  }catch(e){d.state=e.auth?'auth':'err';d.err=e.message}
+  render();
+}
+
+// CTR e impressões: relatórios diários da YouTube Reporting API
+async function loadReach(ch,rg,d){
+  d.reachState='loading';render();
+  try{
+    if(!ch.job){
+      const j=await g(R+'/jobs',ch);
+      let job=(j.jobs||[]).find(x=>x.reportTypeId===REACH);
+      if(!job)job=await g(R+'/jobs',ch,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({reportTypeId:REACH,name:'Painel dos Canais'})});
+      ch.job=job.id;ch.jobAt=job.createTime;save();
+    }
+    const since=new Date(rg.ps+'T00:00:00Z').toISOString();let reps=[],tok='';
+    do{const j=await g(`${R}/jobs/${ch.job}/reports?startTimeAtOrAfter=${encodeURIComponent(since)}${tok?'&pageToken='+tok:''}`,ch);reps=reps.concat(j.reports||[]);tok=j.nextPageToken}while(tok);
+    const latest={};
+    for(const r of reps){const k=r.startTime.slice(0,10);if(!latest[k]||r.createTime>latest[k].createTime)latest[k]=r}
+    ch.reach=ch.reach||{};
+    for(const [day,r] of Object.entries(latest)){
+      if(ch.reach[day]&&ch.reach[day].t>=r.createTime)continue;
+      const csv=await g(r.downloadUrl,ch,{raw:true});
+      ch.reach[day]={...sumCsv(csv),t:r.createTime};
+    }
+    for(const k of Object.keys(ch.reach))if(k<ymd(addD(new Date(),-200)))delete ch.reach[k];
+    save();
+    const days=Object.keys(ch.reach).filter(k=>k>=rg.s&&k<=rg.e).sort();
+    if(!days.length){d.reachState='wait'}else{
+      let i=0,c=0;for(const k of days){i+=ch.reach[k].i;c+=ch.reach[k].c}
+      Object.assign(d,{impr:i,ctr:i?c/i:null,reachTo:days[days.length-1],reachState:'ok'});
+    }
+  }catch(e){if(e.auth)throw e;d.reachState='err';d.reachErr=e.message}
+}
+function sumCsv(t){
+  const L=t.trim().split(/\r?\n/),h=L[0].split(',');
+  const ii=h.indexOf('video_thumbnail_impressions'),ci=h.indexOf('video_thumbnail_impressions_ctr');
+  let i=0,c=0;
+  for(let n=1;n<L.length;n++){const f=L[n].split(',');const im=+f[ii]||0;let ct=+f[ci]||0;if(ct>1)ct/=100;i+=im;c+=im*ct}
+  return{i,c};
+}
+
+async function loadAll(){
+  if(demo||busy)return;busy=true;
+  const ok=S.channels.filter(valid);
+  S.channels.filter(c=>!valid(c)).forEach(c=>data[c.id]={state:'auth'});
+  await Promise.all(ok.map(loadChannel));
+  busy=false;stamp();render();
+}
+function stamp(){S.lastAt=new Date().toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});save()}
+function say(t){$('#msg').textContent=t;if(t)setTimeout(()=>{if($('#msg').textContent===t)$('#msg').textContent=''},9000)}
+
+// ---- desenho ----
+function spark(a){
+  if(!a||a.length<2)return'';const W=84,H=26,mx=Math.max(...a,1);
+  const p=a.map((v,i)=>`${(i/(a.length-1)*W).toFixed(1)},${(H-2-(v/mx)*(H-4)).toFixed(1)}`).join(' ');
+  return`<svg class="spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><polyline points="${p}" fill="none" stroke="var(--red)" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`;
+}
+const COLS=[['title','Canal'],['impr','Impressões'],['ctr','CTR'],['views','Visualizações'],['hours','Horas assistidas'],['subs','Inscritos'],['rev','Receita'],['daily','Tendência']];
+function render(){
+  const has=!!S.clientId||demo;
+  $('#setup').hidden=has;$('#ctl').hidden=!has;$('#cfg').hidden=!has;$('#btnExitDemo').hidden=!demo;
+  $('#origin').textContent=location.origin;
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.p===S.period));
+  const chs=S.channels;
+  $('#empty').hidden=!has||chs.length>0;
+  $('#list').hidden=$('#totals').hidden=!has||!chs.length;
+  if(!has||!chs.length){$('#auth').innerHTML='';return}
+  const rg=range(S.period);
+  $('#sub').textContent=`${chs.length} ${chs.length>1?'canais':'canal'} · ${br(rg.s)} a ${br(rg.e)}${demo?' · dados de exemplo':''}`;
+  const exp=chs.filter(c=>data[c.id]?.state==='auth');
+  $('#auth').innerHTML=exp.length?`<div class="banner">O Google pede para entrar de novo a cada 1 hora. Toque em <b>Entrar</b> em cada canal marcado${exp.length>1?` (${exp.length} canais)`:''}.</div>`:'';
+  // totais
+  const rows=chs.map(c=>({c,d:data[c.id]||{}}));
+  const sum=k=>rows.reduce((a,r)=>a+(r.d[k]||0),0);
+  const ti=sum('impr'),tc=rows.reduce((a,r)=>a+(r.d.impr||0)*(r.d.ctr||0),0),tv=sum('views'),tp=sum('prevViews');
+  const mon=rows.filter(r=>r.d.mon);
+  $('#totals').innerHTML=[
+    ['Impressões',fN(ti||null),''],['CTR médio',fP(ti?tc/ti:null),'ponderado pelas impressões'],
+    ['Visualizações',fN(tv),fD(tv,tp)+' vs período anterior'],['Horas assistidas',fN(sum('hours')),''],
+    ['Receita',mon.length?fM(sum('rev')):'—',mon.length?`${mon.length} ${mon.length>1?'canais monetizados':'canal monetizado'}`:'nenhum monetizado']
+  ].map(([k,v,d])=>`<div><div class="k">${k}</div><div class="v">${v}</div><div class="d mut">${d}</div></div>`).join('');
+  // ordenação
+  const {k,d:dir}=S.sort;$('#sortSel').value=k;
+  rows.sort((a,b)=>{const va=k==='title'?(a.c.title||''):(a.d[k]??-1e15),vb=k==='title'?(b.c.title||''):(b.d[k]??-1e15);return(va>vb?1:va<vb?-1:0)*dir});
+  const avgCtr=ti?tc/ti:0;
+  $('#list').innerHTML=`<table><thead><tr>${COLS.map(([ck,l])=>`<th tabindex="0" data-k="${ck}" ${ck===k?`aria-sort="${dir<0?'descending':'ascending'}"`:''}>${l}</th>`).join('')}</tr></thead><tbody>${rows.map(({c,d})=>{
+    const st=d.state, load=st==='loading';
+    const ctrCls=d.ctr==null?'':d.ctr>=Math.max(avgCtr,0.04)?'hi':d.ctr<0.02?'lo':'';
+    const reach=d.reachState==='wait'?'<span class="chip" title="O YouTube gera esse relatório 1 vez por dia; o primeiro chega em até 48h">preparando</span>':d.reachState==='err'?'<span class="chip" title="'+esc(d.reachErr)+'">erro</span>':d.reachState==='loading'?'…':null;
+    const act=st==='auth'?`<button class="x pri" data-in="${esc(c.id)}">Entrar</button>`:st==='err'?`<span class="chip" title="${esc(d.err)}">erro</span>`:'';
+    return`<tr>
+      <td><div class="ch">${c.thumb?`<img src="${esc(c.thumb)}" alt="" referrerpolicy="no-referrer">`:'<span class="ph"></span>'}<div><div class="n">${esc(c.title||c.id)}</div><div class="s">${c.hidden?'inscritos ocultos':fN(c.subs)+' inscritos'} ${act}</div></div></div></td>
+      <td data-l="Impressões" class="num">${load?'…':reach??fN(d.impr)}</td>
+      <td data-l="CTR" class="num ctr ${ctrCls}">${load?'…':reach??fP(d.ctr)}</td>
+      <td data-l="Visualizações" class="num vw"><span>${load?'…':fN(d.views)} <span class="small">${fD(d.views,d.prevViews)}</span></span></td>
+      <td data-l="Horas" class="num">${load?'…':fN(d.hours)}</td>
+      <td data-l="Inscritos" class="num">${load?'…':d.subs==null?'—':(d.subs>=0?'+':'')+nf.format(d.subs)}</td>
+      <td data-l="Receita" class="num">${load?'…':d.mon===false?'<span class="mut small">não monetizado</span>':fM(d.rev)}</td>
+      <td data-l="" class="wide">${spark(d.daily)}</td></tr>`}).join('')}</tbody></table>`;
+  const reachTo=rows.map(r=>r.d.reachTo).filter(Boolean).sort()[0];
+  $('#foot').textContent=(reachTo?`CTR e impressões até ${br(reachTo)} (o YouTube libera com ~2 dias de atraso). `:'')+'Receita estimada em reais. '+(S.lastAt&&!demo?`Atualizado em ${S.lastAt}.`:'');
+}
+
+// ---- exemplo ----
+function startDemo(){
+  demo=true;const names=[['Canal Exemplo Receitas',48200],['Exemplo Tech Shorts',12900],['Exemplo Histórias',3400],['Exemplo Games',870]];
+  S={...S,channels:names.map(([t,s],i)=>({id:'demo'+i,title:t,subs:s}))};
+  data={};S.channels.forEach((c,i)=>{const v=[182000,64000,15200,2100][i],f=1-.1*i;
+    data[c.id]={state:'ok',views:v*S.period/28,prevViews:v*S.period/28*(0.85+i*0.12),hours:v/9*S.period/28,subs:Math.round(c.subs*.03*S.period/28),
+      impr:v*14*S.period/28,ctr:[.071,.052,.038,.017][i],reachState:'ok',mon:i<2,rev:i<2?[2140,610][i]*S.period/28:null,
+      daily:Array.from({length:S.period},(_,k)=>v/28*(0.7+0.5*Math.abs(Math.sin(k/3+i))*f))}});
+  render();
+}
+
+// ---- eventos ----
+$('#cidForm').addEventListener('submit',e=>{e.preventDefault();const v=$('#cid').value.trim();if(!/\.apps\.googleusercontent\.com$/.test(v))return say('Esse não parece um Client ID — ele termina em .apps.googleusercontent.com');S.clientId=v;demo=false;save();render();});
+$('#btnDemo').addEventListener('click',startDemo);
+$('#btnExitDemo').addEventListener('click',()=>location.reload());
+$('#btnAdd').addEventListener('click',()=>demo?say('No exemplo não dá para adicionar canais. Saia do exemplo em Configurações.'):connect());
+$('#btnAdd2').addEventListener('click',()=>connect());
+$('#btnRefresh').addEventListener('click',()=>demo?startDemo():loadAll());
+$('#btnCid').addEventListener('click',()=>{S.clientId='';demo=false;save();render()});
+$('#btnClearCache').addEventListener('click',()=>{S.channels.forEach(c=>{c.reach={};delete c.job});save();say('Cache limpo. Toque em Atualizar.')});
+document.querySelectorAll('.seg button').forEach(b=>b.addEventListener('click',()=>{S.period=+b.dataset.p;save();demo?startDemo():loadAll();render()}));
+$('#list').addEventListener('click',e=>{
+  const th=e.target.closest('th');if(th){const k=th.dataset.k;S.sort=S.sort.k===k?{k,d:-S.sort.d}:{k,d:k==='title'?1:-1};save();render();return}
+  const bi=e.target.closest('[data-in]');if(bi)connect(bi.dataset.in);
+});
+$('#sortSel').addEventListener('change',e=>{const k=e.target.value;S.sort={k,d:k==='title'?1:-1};save();render()});
+$('#list').addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.matches('th'))e.target.click()});
+
+render();
+if(S.clientId&&S.channels.length)loadAll();
+}
+</script>
+</body>
+</html>
